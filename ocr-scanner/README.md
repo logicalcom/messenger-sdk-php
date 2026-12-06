@@ -139,11 +139,11 @@ Measured on test data the model never saw.
 
 | Test | Result |
 |---|---|
-| Synthetic envelopes (20, 4000×3000 JPEG, unseen handwriting fonts and printed fonts) | postcode {ENV_PC}/20, street {ENV_ST}/20, town {ENV_TN}/20 |
-| Real handwriting, many writers (GNHK test set, 1,500 lines) | {CER_REAL} character error rate (raw reading, no address check) |
-| Unseen handwriting fonts, including joined-up scripts | {CER_HAND} character error rate |
-| Unseen printed fonts | {CER_PRINT} character error rate |
-| Time per envelope (4000×3000 JPEG, 4-core PC, after the first) | median {MS_MED} ms, slowest {MS_MAX} ms |
+| Synthetic envelopes (20, 4000×3000 JPEG, unseen handwriting fonts and printed fonts) | postcode 17/20, street 18/20, town 19/20 (no street or town wrong; the rest were left blank) |
+| Real handwriting, many writers (GNHK test set, 1,500 lines) | 43.6 % character error rate (raw reading, no address check) |
+| Unseen handwriting fonts, including joined-up scripts | 19.6 % character error rate |
+| Unseen printed fonts | 0.7 % character error rate |
+| Time per envelope (4000×3000 JPEG, 4-core 2.3 GHz Xeon, after warm-up) | median 194 ms, slowest 224 ms (same library run on .NET 8); 300–470 ms under Mono |
 
 Character error rate = character edits needed to turn the output into the true text ÷ text length.
 Addresses come out far more reliably than raw reading suggests, because postcode, street and town
@@ -157,8 +157,9 @@ Envelope addresses are usually neater.
 * **Very ornate joined-up writing** (calligraphy-style scripts) is still often misread. Everyday
   joined-up writing is much better, but this model was trained on synthetic and public data only;
   real envelopes from your own mail (see below) are the most effective way to improve it.
-* **Confidence:** a wrong address can still come back with moderate confidence. Treat results under
-  about {CONF_HINT} `Confidence` as needing a human check.
+* **Confidence:** in the envelope test, 2 of the 3 wrong postcodes had `PostcodeConfidence` under
+  0.5 (as did 2 correct ones); the third was a neighbouring real postcode (SE6 3ST for SE6 3SJ, street and town right) at 0.93.
+  Send results with `PostcodeConfidence` under 0.5 for a human check.
 * **UK only.** Addresses without a valid UK postcode are not recognised as addresses (the text is
   still returned). Northern Ireland (BT) postcodes are included; see the licence note below.
 * **Characters:** English letters, digits and common punctuation. No accented letters.
