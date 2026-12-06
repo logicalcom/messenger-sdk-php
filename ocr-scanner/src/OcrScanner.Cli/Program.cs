@@ -14,12 +14,10 @@ namespace OcrScanner.Cli
     ///   --model PATH        trained model (default: ocr-model.bin next to the exe, or models\ocr-model.bin)
     ///   --json              write JSON (lines, words, confidences, boxes) instead of plain text
     ///   --out PATH          write the result to a file (for several inputs: a folder, one file per input)
-    ///   --force-ocr         OCR PDF pages even if they contain selectable text
     ///   --binarize MODE     auto | otsu | sauvola
     ///   --no-deskew         do not straighten tilted pages
     ///   --keep-lines        do not remove ruled lines / form borders
     ///   --auto-rotate       try other orientations when a page reads badly (upside-down scans)
-    ///   --dpi N             resolution for composing PDF pages made of several images (default 300)
     ///   --words FILE        extra/alternative word list for correction (repeatable)
     ///   --no-words          disable word-list correction
     ///   --save-images DIR   save the cleaned black-and-white pages with detected lines marked
@@ -49,7 +47,6 @@ namespace OcrScanner.Cli
                     case "--model": options.ModelPath = Next(args, ref i, a); break;
                     case "--json": json = true; break;
                     case "--out": outPath = Next(args, ref i, a); break;
-                    case "--force-ocr": options.ForceOcr = true; break;
                     case "--no-deskew": options.Preprocess.Deskew = false; break;
                     case "--keep-lines": options.Preprocess.RemoveLines = false; break;
                     case "--auto-rotate": options.Preprocess.AutoRotate = true; break;
@@ -59,7 +56,6 @@ namespace OcrScanner.Cli
                         options.WordListPaths.Add(Next(args, ref i, a));
                         break;
                     case "--no-words": options.WordListPaths = new List<string>(); noWords = true; break;
-                    case "--dpi": options.PdfRenderDpi = double.Parse(Next(args, ref i, a), CultureInfo.InvariantCulture); break;
                     case "--binarize":
                         string m = Next(args, ref i, a).ToLowerInvariant();
                         options.Preprocess.Binarize = m == "otsu" ? BinarizeMethod.Otsu : m == "sauvola" ? BinarizeMethod.Sauvola : BinarizeMethod.Auto;
@@ -105,7 +101,7 @@ namespace OcrScanner.Cli
             }
             if (files.Count == 0)
             {
-                Console.Error.WriteLine("No PDF or image files to scan.");
+                Console.Error.WriteLine("No JPEG files to scan.");
                 return 1;
             }
 
@@ -136,7 +132,7 @@ namespace OcrScanner.Cli
                 foreach (var page in doc.Pages)
                 {
                     string conf = page.Confidence.HasValue ? string.Format(CultureInfo.InvariantCulture, ", confidence {0:P0}", page.Confidence.Value) : "";
-                    Console.Error.WriteLine("  page {0}: {1}{2}", page.PageNumber, page.Source == TextSource.Ocr ? "OCR" : "PDF text layer", conf);
+                    Console.Error.WriteLine("  page {0}: {1}{2}", page.PageNumber, "OCR", conf);
                     foreach (var w in page.Warnings) Console.Error.WriteLine("    warning: " + w);
                 }
 
@@ -182,25 +178,23 @@ namespace OcrScanner.Cli
 
         private static void PrintUsage()
         {
-            Console.WriteLine("OCR scanner for PDFs and images (typed and handwritten text).");
+            Console.WriteLine("OCR scanner for JPEG images (typed and handwritten text).");
             Console.WriteLine();
             Console.WriteLine("Usage: OcrScanner.exe [options] <file or folder> [more...]");
             Console.WriteLine();
             Console.WriteLine("  --json              JSON output with lines, words, confidences and boxes");
             Console.WriteLine("  --out PATH          write to a file (or a folder when scanning several files)");
             Console.WriteLine("  --model PATH        model file (default: ocr-model.bin beside the exe)");
-            Console.WriteLine("  --force-ocr         OCR PDF pages even when they contain selectable text");
             Console.WriteLine("  --binarize MODE     auto | otsu | sauvola   (sauvola suits phone photos)");
             Console.WriteLine("  --no-deskew         don't straighten tilted pages");
             Console.WriteLine("  --keep-lines        don't remove ruled lines and form borders");
             Console.WriteLine("  --auto-rotate       detect pages that are upside down or sideways (slower)");
-            Console.WriteLine("  --dpi N             resolution for PDF pages built from several images (300)");
             Console.WriteLine("  --words FILE        word list for correcting uncertain words (repeatable;");
             Console.WriteLine("                      default: english-words.txt beside the model)");
             Console.WriteLine("  --no-words          no word-list correction (codes, part numbers, names)");
             Console.WriteLine("  --save-images DIR   save the cleaned pages with detected lines (troubleshooting)");
             Console.WriteLine();
-            Console.WriteLine("Supported: .pdf .jpg .jpeg .png .tif .tiff .bmp .gif");
+            Console.WriteLine("Supported: .jpg .jpeg (folders are searched for these)");
         }
     }
 }

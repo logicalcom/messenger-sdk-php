@@ -1,13 +1,12 @@
-# OcrScanner — OCR for PDFs and images, typed and handwritten (C#, .NET Framework 4.8.1)
+# OcrScanner — OCR for JPEG images, typed and handwritten (C#, .NET Framework 4.8.1)
 
 A complete OCR scanner written from scratch in C#. **No third-party libraries or NuGet packages**:
-it uses only what ships with .NET Framework 4.8.1 (`System.Drawing` to decode JPEG/PNG/TIFF,
-`System.IO.Compression` for zlib, `System.Security.Cryptography` for encrypted PDFs).
-Everything else — the PDF reader, fax decoder, image clean-up, layout analysis and the neural
-network that reads the characters — is in this repository.
+it uses only what ships with .NET Framework 4.8.1 (`System.Drawing` to decode JPEG).
+Everything else — image clean-up, layout analysis and the neural network that reads the
+characters — is in this repository.
 
 ```
-OcrScanner.exe invoice.pdf
+OcrScanner.exe envelope.jpg
 OcrScanner.exe --json --out results\ C:\scans\
 ```
 
@@ -15,15 +14,9 @@ OcrScanner.exe --json --out results\ C:\scans\
 
 | Input | How |
 |---|---|
-| Digital PDFs (text you can select) | Text is read straight from the PDF — exact, no OCR needed |
-| Scanned PDFs | Page images are decoded and OCR'd: JPEG (DCT), Flate/ZIP, LZW, CCITT Group 3/4 fax, RunLength, ASCII85/Hex; any colour space |
-| Images | JPEG, PNG, TIFF (multi-page), BMP, GIF; phone-photo EXIF rotation is applied |
+| Images | JPEG (scanner or phone photo); EXIF rotation is applied. Other formats GDI+ opens (PNG, TIFF, BMP) also work when named explicitly; folder scans pick up `.jpg`/`.jpeg` only |
 | Typed / printed text | Neural network trained on ~47 fonts + scan simulation |
 | Handwriting | Same network, trained on 112,800 handwritten characters from the NIST EMNIST set |
-
-PDF support also covers PDF 1.5+ object/cross-reference streams, damaged cross-reference tables
-(rebuilt automatically), rotated pages, form XObjects, inline images, and encrypted PDFs that open
-without a password (RC4, AES-128, AES-256 — the usual "no copying/printing" protection).
 
 ## Build
 
@@ -44,19 +37,17 @@ OcrScanner.exe [options] <file or folder> [more files or folders...]
   --json              JSON output: pages, lines, words, confidence and pixel boxes
   --out PATH          write to a file (or a folder, one file per input, when scanning several)
   --model PATH        model file (default: ocr-model.bin next to the exe)
-  --force-ocr         OCR PDF pages even when they contain selectable text
   --binarize MODE     auto | otsu | sauvola   (sauvola suits phone photos with shadows)
   --no-deskew         don't straighten tilted pages
   --keep-lines        don't remove ruled lines / form borders
   --auto-rotate       detect pages scanned upside down or sideways (slower on such pages)
   --words FILE        extra word list for correcting uncertain words (repeatable)
   --no-words          turn word-list correction off (codes, part numbers, unusual names)
-  --dpi N             resolution for PDF pages built from several images (default 300)
   --save-images DIR   save the cleaned pages with detected lines boxed (troubleshooting)
 ```
 
 Progress and per-page confidence go to the console's error stream, the text to standard output, so
-`OcrScanner.exe scan.pdf > scan.txt` gives a clean text file.
+`OcrScanner.exe scan.jpg > scan.txt` gives a clean text file.
 
 ## Use from your own code
 
@@ -91,29 +82,34 @@ Lines on a page are recognised in parallel on all CPU cores.
 
 ## How it works
 
-1. **PDF** (`src/OcrScanner.Core/Pdf`) — parses the file structure, decrypts if needed, and runs each
-   page's drawing instructions. If the page has a real text layer it is used directly (fonts,
-   encodings and ToUnicode maps are decoded). Otherwise every image on the page is decoded and
-   composited into one picture of the page, turned the way the page is displayed.
-2. **Clean-up** (`Imaging/Preprocessor.cs`) — inverts white-on-black, straightens tilted pages
+1. **Clean-up** (`Imaging/Preprocessor.cs`) — inverts white-on-black, straightens tilted pages
    (deskew), turns the page black-and-white (Otsu for scans, Sauvola for unevenly lit photos —
    chosen automatically), and erases ruled lines and form borders while keeping strokes that cross them.
-3. **Layout** (`Layout/LineFinder.cs`) — finds blobs of ink, then follows each text line from left to
+2. **Layout** (`Layout/LineFinder.cs`) — finds blobs of ink, then follows each text line from left to
    right (so wavy handwritten lines stay together), attaches dots and accents, orders the lines.
-4. **Characters** (`Recognition/LineRecognizer.cs`) — joins pieces of one character (i, j, ?, :, %),
+3. **Characters** (`Recognition/LineRecognizer.cs`) — joins pieces of one character (i, j, ?, :, %),
    recognises punctuation from its size and position, and cuts touching characters apart where the
    network is clearly more confident about the pieces. Each character is scaled to 28×28 and read by
    the network.
-5. **Network** (`NeuralNet/ConvNet.cs`) — a convolutional neural network (2 convolution layers,
+4. **Network** (`NeuralNet/ConvNet.cs`) — a convolutional neural network (2 convolution layers,
    32 and 64 filters, then 256 hidden units), about 840,000 weights, written in plain C#.
-6. **Context** — fixes letter/digit mix-ups (`O`/`0`, `l`/`1`, `S`/`5`) from the rest of the word,
+5. **Context** — fixes letter/digit mix-ups (`O`/`0`, `l`/`1`, `S`/`5`) from the rest of the word,
    decides upper/lower case from character height, and checks uncertain words against a word list
    using the network's probabilities (a dictionary word replaces the reading only when the ink
    supports it almost as well).
 
 ## Accuracy (measured on test files the model never saw)
 
-ACCURACY_TABLE
+| Test | Character error rate |
+|---|---|
+| Printed page, clean scan | 0.0 % |
+| Printed page, phone photo with shading (JPEG) | 4.4 % |
+| Full dense A4 printed page (405 words) | 0.2 % (404/405 words correct) |
+| Handwritten page, print-style, many writers | 13.3 % (9.2 % ignoring case) |
+| Handwritten page on ruled paper, photographed (JPEG) | 12.5 % (10.8 % ignoring case) |
+
+Single characters: 85.6 % on the EMNIST handwriting test set (47 classes, where even people
+disagree on many 0/O, 1/l, 2/Z), 97.8 % on fonts never seen in training.
 
 Character error rate = character edits needed to turn the output into the true text ÷ text length.
 The handwriting test pages are built from real handwritten characters by many different people
@@ -125,14 +121,11 @@ The handwriting test pages are built from real handwritten characters by many di
   are mostly separate (print-style writing, block capitals, forms). Fully joined cursive needs a
   different kind of model (whole-word / sequence recognition), which is a much bigger project.
 * **Characters:** English letters, digits and common punctuation. No accented letters or other
-  scripts in OCR (digital PDF text of any language is extracted fine).
-* **PDF images in JPEG 2000 (JPX) or JBIG2** are not decoded (no built-in .NET decoder); such pages
-  report a warning. PDFs that need a password to *open* are not supported.
+  scripts.
 * **Reading order** is top-to-bottom, left-to-right; multi-column layouts may interleave columns.
 * **Upside-down or sideways scans** are only detected with `--auto-rotate` (off by default because it
   re-reads low-confidence pages up to three more times). Phone photos are turned automatically
   when the camera recorded the orientation, which most do.
-* Text drawn as vector outlines in a PDF (no text layer and no image) can't be read.
 * For best results scan at **300 DPI**; text smaller than ~8 pixels high is unreliable.
 
 ## Improving accuracy for your documents
@@ -176,7 +169,6 @@ models/
 src/OcrScanner.Core/            the library
   Scanner.cs                    entry point: Scan(path)
   OcrResults.cs                 result classes + JSON writer
-  Pdf/                          PDF parser, filters, CCITT fax, fonts, encryption, page reader
   Imaging/                      image loading, binarisation, deskew, line removal, components
   Layout/                       text line detection
   Recognition/                  character set, classifier, line recogniser, word list

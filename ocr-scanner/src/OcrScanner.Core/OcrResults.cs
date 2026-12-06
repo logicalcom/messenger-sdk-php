@@ -5,14 +5,6 @@ using System.Text;
 
 namespace OcrScanner
 {
-    public enum TextSource
-    {
-        /// <summary>Text read directly from a digital PDF (exact; no OCR needed).</summary>
-        PdfTextLayer,
-        /// <summary>Text recognised from pixels by the neural network.</summary>
-        Ocr
-    }
-
     /// <summary>Pixel rectangle on the page image.</summary>
     public struct Box
     {
@@ -48,20 +40,16 @@ namespace OcrScanner
     public sealed class OcrPage
     {
         public int PageNumber;
-        public TextSource Source;
         public int ImageWidth;
         public int ImageHeight;
         public double SkewDegrees;
         public List<OcrLine> Lines = new List<OcrLine>();
-        /// <summary>Plain text lines for pages read from a PDF text layer.</summary>
-        public List<string> TextLayerLines;
         public List<string> Warnings = new List<string>();
 
         public string Text
         {
             get
             {
-                if (TextLayerLines != null) return string.Join("\n", TextLayerLines);
                 return string.Join("\n", Lines.Select(l => l.Text));
             }
         }
@@ -70,7 +58,6 @@ namespace OcrScanner
         {
             get
             {
-                if (Source == TextSource.PdfTextLayer) return null;
                 var words = Lines.SelectMany(l => l.Words).ToList();
                 return words.Count == 0 ? (double?)null : words.Average(w => w.Confidence);
             }
@@ -101,13 +88,9 @@ namespace OcrScanner
             {
                 j.BeginObject();
                 j.Property("page", p.PageNumber);
-                j.Property("source", p.Source == TextSource.Ocr ? "ocr" : "pdf-text");
-                if (p.Source == TextSource.Ocr)
-                {
-                    j.Property("width", p.ImageWidth);
-                    j.Property("height", p.ImageHeight);
-                    j.Property("skewDegrees", p.SkewDegrees);
-                }
+                j.Property("width", p.ImageWidth);
+                j.Property("height", p.ImageHeight);
+                j.Property("skewDegrees", p.SkewDegrees);
                 if (p.Confidence.HasValue) j.Property("confidence", p.Confidence.Value);
                 j.Property("text", p.Text);
                 if (p.Warnings.Count > 0)
@@ -117,7 +100,6 @@ namespace OcrScanner
                     foreach (var w in p.Warnings) j.Value(w);
                     j.EndArray();
                 }
-                if (p.Source == TextSource.Ocr)
                 {
                     j.Name("lines");
                     j.BeginArray();

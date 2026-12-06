@@ -53,7 +53,7 @@ namespace OcrScanner.Recognition
 
         private OcrPage RecognizeOnce(GrayImage image, int pageNumber)
         {
-            var page = new OcrPage { PageNumber = pageNumber, Source = TextSource.Ocr };
+            var page = new OcrPage { PageNumber = pageNumber };
             PreprocessResult pre = Preprocessor.Run(image, _options);
             page.ImageWidth = pre.Gray.Width;
             page.ImageHeight = pre.Gray.Height;
