@@ -42,38 +42,77 @@ namespace OcrScanner.Imaging
         /// <summary>Converts any System.Drawing image to greyscale (transparent areas become white).</summary>
         public static GrayImage FromBitmap(Image source)
         {
-            int w = source.Width, h = source.Height;
-            using (var rgb = new Bitmap(w, h, PixelFormat.Format24bppRgb))
-            {
-                using (var g = Graphics.FromImage(rgb))
-                {
-                    g.Clear(Color.White);
-                    g.InterpolationMode = InterpolationMode.NearestNeighbor;
-                    g.PixelOffsetMode = PixelOffsetMode.Half;
-                    g.DrawImage(source, new Rectangle(0, 0, w, h), 0, 0, w, h, GraphicsUnit.Pixel);
-                }
-                return FromRgb24(rgb);
-            }
+            return FromBitmap(source, 1);
         }
 
-        private static GrayImage FromRgb24(Bitmap rgb)
+        private static readonly int[] WR = Table(299), WG = Table(587), WB = Table(114);
+
+        private static int[] Table(int weight)
+        {
+            var t = new int[256];
+            for (int i = 0; i < 256; i++) t[i] = i * weight;
+            return t;
+        }
+
+        /// <summary>
+        /// Converts to greyscale, averaging <paramref name="shrink"/> x <paramref name="shrink"/>
+        /// blocks of pixels into one (shrinking while converting is much faster than afterwards).
+        /// </summary>
+        public static GrayImage FromBitmap(Image source, int shrink)
+        {
+            if (shrink < 1) shrink = 1;
+            var bmp = source as Bitmap;
+            if (bmp == null || Image.IsAlphaPixelFormat(source.PixelFormat) || (source.PixelFormat & PixelFormat.Indexed) != 0)
+            {
+                // Flatten onto white first.
+                int sw = source.Width, sh = source.Height;
+                using (var rgb = new Bitmap(sw, sh, PixelFormat.Format24bppRgb))
+                {
+                    using (var g = Graphics.FromImage(rgb))
+                    {
+                        g.Clear(Color.White);
+                        g.InterpolationMode = InterpolationMode.NearestNeighbor;
+                        g.PixelOffsetMode = PixelOffsetMode.Half;
+                        g.DrawImage(source, new Rectangle(0, 0, sw, sh), 0, 0, sw, sh, GraphicsUnit.Pixel);
+                    }
+                    return FromRgb24(rgb, shrink);
+                }
+            }
+            return FromRgb24(bmp, shrink);
+        }
+
+        private static GrayImage FromRgb24(Bitmap rgb, int shrink)
         {
             int w = rgb.Width, h = rgb.Height;
-            var result = new GrayImage(w, h);
+            int ow = Math.Max(1, w / shrink), oh = Math.Max(1, h / shrink);
+            var result = new GrayImage(ow, oh);
             var data = rgb.LockBits(new Rectangle(0, 0, w, h), ImageLockMode.ReadOnly, PixelFormat.Format24bppRgb);
             try
             {
                 int stride = Math.Abs(data.Stride);
                 var row = new byte[stride];
-                for (int y = 0; y < h; y++)
+                var acc = new int[ow];
+                int[] wr = WR, wg = WG, wb = WB;
+                int div = shrink * shrink * 1000;
+                for (int oy = 0; oy < oh; oy++)
                 {
-                    Marshal.Copy(IntPtr.Add(data.Scan0, y * data.Stride), row, 0, stride);
-                    int o = y * w;
-                    for (int x = 0; x < w; x++)
+                    Array.Clear(acc, 0, ow);
+                    for (int sy = 0; sy < shrink; sy++)
                     {
-                        int b = row[x * 3], gr = row[x * 3 + 1], r = row[x * 3 + 2];
-                        result.Data[o + x] = (byte)((r * 299 + gr * 587 + b * 114 + 500) / 1000);
+                        int y = oy * shrink + sy;
+                        if (y >= h) y = h - 1;
+                        Marshal.Copy(IntPtr.Add(data.Scan0, y * data.Stride), row, 0, stride);
+                        int p = 0;
+                        for (int ox = 0; ox < ow; ox++)
+                        {
+                            int sum = 0;
+                            for (int sx = 0; sx < shrink; sx++, p += 3)
+                                sum += wb[row[p]] + wg[row[p + 1]] + wr[row[p + 2]];
+                            acc[ox] += sum;
+                        }
                     }
+                    int o = oy * ow;
+                    for (int ox = 0; ox < ow; ox++) result.Data[o + ox] = (byte)((acc[ox] + div / 2) / div);
                 }
             }
             finally
@@ -152,17 +191,16 @@ namespace OcrScanner.Imaging
             double cos = Math.Cos(rad), sin = Math.Sin(rad);
             double cx = Width / 2.0, cy = Height / 2.0;
             var r = new GrayImage(Width, Height);
-            for (int y = 0; y < Height; y++)
+            System.Threading.Tasks.Parallel.For(0, Height, y =>
             {
-                for (int x = 0; x < Width; x++)
-                {
-                    // Inverse mapping: destination -> source.
-                    double dx = x - cx, dy = y - cy;
-                    double sx = cos * dx + sin * dy + cx;
-                    double sy = -sin * dx + cos * dy + cy;
-                    r.Data[y * Width + x] = SampleBilinear(sx, sy);
-                }
-            }
+                double dy = y - cy;
+                // Inverse mapping: destination -> source, stepped along the row.
+                double sx = cos * -cx + sin * dy + cx;
+                double sy = -sin * -cx + cos * dy + cy;
+                int row = y * Width;
+                for (int x = 0; x < Width; x++, sx += cos, sy -= sin)
+                    r.Data[row + x] = SampleBilinear(sx, sy);
+            });
             return r;
         }
 

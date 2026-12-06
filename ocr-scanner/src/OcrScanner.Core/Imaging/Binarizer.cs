@@ -53,17 +53,18 @@ namespace OcrScanner.Imaging
         {
             int w = img.Width, h = img.Height;
             // Integral images of value and value^2 (one extra row/column of zeros).
-            var sum = new double[(w + 1) * (h + 1)];
-            var sq = new double[(w + 1) * (h + 1)];
+            var sum = new long[(w + 1) * (h + 1)];
+            var sq = new long[(w + 1) * (h + 1)];
+            var data = img.Data;
             for (int y = 0; y < h; y++)
             {
-                double rowSum = 0, rowSq = 0;
-                for (int x = 0; x < w; x++)
+                long rowSum = 0, rowSq = 0;
+                int src = y * w, i = (y + 1) * (w + 1) + 1;
+                for (int x = 0; x < w; x++, i++)
                 {
-                    double v = img.Data[y * w + x];
+                    int v = data[src + x];
                     rowSum += v;
                     rowSq += v * v;
-                    int i = (y + 1) * (w + 1) + x + 1;
                     sum[i] = sum[i - (w + 1)] + rowSum;
                     sq[i] = sq[i - (w + 1)] + rowSq;
                 }
@@ -71,7 +72,7 @@ namespace OcrScanner.Imaging
 
             int half = Math.Max(1, window / 2);
             var mask = new byte[w * h];
-            for (int y = 0; y < h; y++)
+            System.Threading.Tasks.Parallel.For(0, h, y =>
             {
                 int y0 = Math.Max(0, y - half), y1 = Math.Min(h, y + half + 1);
                 for (int x = 0; x < w; x++)
@@ -84,9 +85,9 @@ namespace OcrScanner.Imaging
                     double mean = s / n;
                     double var = Math.Max(0, s2 / n - mean * mean);
                     double t = mean * (1 + k * (Math.Sqrt(var) / r - 1));
-                    mask[y * w + x] = img.Data[y * w + x] <= t ? (byte)1 : (byte)0;
+                    mask[y * w + x] = data[y * w + x] <= t ? (byte)1 : (byte)0;
                 }
-            }
+            });
             return mask;
         }
 

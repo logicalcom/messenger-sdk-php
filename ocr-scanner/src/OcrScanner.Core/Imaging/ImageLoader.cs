@@ -7,8 +7,8 @@ using System.IO;
 namespace OcrScanner.Imaging
 {
     /// <summary>
-    /// Loads JPEG, PNG, BMP, GIF and TIFF (including multi-page TIFF) using System.Drawing,
-    /// applying the EXIF orientation that phone cameras write.
+    /// Loads images, applying the EXIF orientation that phone cameras write. JPEGs are decoded by
+    /// <see cref="JpegDecoder"/>; other formats (PNG, BMP, GIF, multi-page TIFF) by System.Drawing.
     /// </summary>
     public static class ImageLoader
     {
@@ -16,9 +16,50 @@ namespace OcrScanner.Imaging
 
         public static List<GrayImage> Load(string path)
         {
+            return Load(File.ReadAllBytes(path), 0);
+        }
+
+        /// <summary>
+        /// Loads an image already in memory. When <paramref name="minLongSide"/> is above zero, a
+        /// large picture is shrunk by 2, 4 or 8 while decoding, as long as its longer side stays at
+        /// least that many pixels (a 12-megapixel phone photo becomes 2000 x 1500 with 1600).
+        /// JPEGs go through <see cref="JpegDecoder"/> (brightness only, fast); anything it can't
+        /// read, and other formats, through System.Drawing.
+        /// </summary>
+        public static List<GrayImage> Load(byte[] bytes, int minLongSide)
+        {
+            if (bytes.Length > 3 && bytes[0] == 0xFF && bytes[1] == 0xD8)
+            {
+                int w, h;
+                if (JpegDecoder.TryReadSize(bytes, out w, out h))
+                {
+                    int scale = ChooseScale(Math.Max(w, h), minLongSide);
+                    try
+                    {
+                        int orientation;
+                        var gray = JpegDecoder.Decode(bytes, scale, out orientation);
+                        return new List<GrayImage> { Orient(gray, orientation) };
+                    }
+                    catch (NotSupportedException) { }
+                    catch (InvalidDataException) { }
+                    catch (IndexOutOfRangeException) { }
+                }
+            }
+            return LoadWithGdi(bytes, minLongSide);
+        }
+
+        private static int ChooseScale(int longSide, int minLongSide)
+        {
+            if (minLongSide <= 0) return 1;
+            int scale = 1;
+            while (scale < 8 && longSide / (scale * 2) >= minLongSide) scale *= 2;
+            return scale;
+        }
+
+        private static List<GrayImage> LoadWithGdi(byte[] bytes, int minLongSide)
+        {
             var pages = new List<GrayImage>();
-            // Read into memory first so the file is not locked while we work.
-            using (var ms = new MemoryStream(File.ReadAllBytes(path)))
+            using (var ms = new MemoryStream(bytes))
             using (var image = Image.FromStream(ms))
             {
                 int frames = 1;
@@ -34,7 +75,7 @@ namespace OcrScanner.Imaging
                 for (int f = 0; f < Math.Max(1, frames); f++)
                 {
                     if (frames > 1) image.SelectActiveFrame(FrameDimension.Page, f);
-                    var gray = GrayImage.FromBitmap(image);
+                    var gray = GrayImage.FromBitmap(image, ChooseScale(Math.Max(image.Width, image.Height), minLongSide));
                     pages.Add(ApplyExifOrientation(image, gray));
                 }
             }
@@ -58,6 +99,12 @@ namespace OcrScanner.Imaging
                 return gray;
             }
 
+            return Orient(gray, orientation);
+        }
+
+        /// <summary>Applies an EXIF orientation value (1-8) to an image.</summary>
+        public static GrayImage Orient(GrayImage gray, int orientation)
+        {
             switch (orientation)
             {
                 case 3: return gray.RotateQuarterTurns(2);

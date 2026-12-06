@@ -15,6 +15,10 @@ namespace OcrScanner.Trainer
     /// <summary>
     /// Trains the character recognition model.
     ///
+    ///   Line model (joined-up handwriting, whole lines): see LineTraining.
+    ///   OcrScanner.Trainer.exe --lines --out line-model.bin [--gnhk ...] [--emnist ...] [--samples ...]
+    ///
+    ///   Character model:
     ///   OcrScanner.Trainer.exe --emnist C:\data\emnist --out ocr-model.bin [--epochs 8]
     ///                          [--samples C:\data\my-handwriting] [--init existing-model.bin]
     ///
@@ -41,6 +45,10 @@ namespace OcrScanner.Trainer
 
         private static int Run(Args a)
         {
+            if (a.Has("--lines")) return LineTraining.Run(a.Get, a.Has, Log);
+            if (a.Has("--emit") || a.Has("--emit-test"))
+                return LineTraining.Emit(a.Get, a.Has, m => Console.Error.WriteLine("[" + DateTime.Now.ToString("HH:mm:ss", CultureInfo.InvariantCulture) + "] " + m));
+
             string emnist = a.Get("--emnist", null);
             string output = a.Get("--out", "ocr-model.bin");
             int epochs = int.Parse(a.Get("--epochs", "8"), CultureInfo.InvariantCulture);

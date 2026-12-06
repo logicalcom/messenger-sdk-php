@@ -45,6 +45,8 @@ namespace OcrScanner
         public double SkewDegrees;
         public List<OcrLine> Lines = new List<OcrLine>();
         public List<string> Warnings = new List<string>();
+        /// <summary>The UK postal address found on the page (envelopes), or null.</summary>
+        public PostalAddress Address;
 
         public string Text
         {
@@ -62,6 +64,25 @@ namespace OcrScanner
                 return words.Count == 0 ? (double?)null : words.Average(w => w.Confidence);
             }
         }
+    }
+
+    /// <summary>A UK address found on an envelope, checked against the postcode database.</summary>
+    public sealed class PostalAddress
+    {
+        /// <summary>The address lines as written, with the postcode, street and town corrected from the database.</summary>
+        public List<string> Lines = new List<string>();
+        /// <summary>A postcode that exists ("SW20 8BB").</summary>
+        public string Postcode;
+        public double PostcodeConfidence;
+        /// <summary>Street and town from the database, or null when none matched the writing well enough.</summary>
+        public string Street;
+        public string HouseNumber;
+        public string Town;
+        /// <summary>0..1</summary>
+        public double Confidence;
+        public Box Box;
+
+        public string Text { get { return string.Join("\n", Lines); } }
     }
 
     public sealed class OcrDocument
@@ -93,6 +114,24 @@ namespace OcrScanner
                 j.Property("skewDegrees", p.SkewDegrees);
                 if (p.Confidence.HasValue) j.Property("confidence", p.Confidence.Value);
                 j.Property("text", p.Text);
+                if (p.Address != null)
+                {
+                    var a = p.Address;
+                    j.Name("address");
+                    j.BeginObject();
+                    j.Name("lines");
+                    j.BeginArray();
+                    foreach (var l in a.Lines) j.Value(l);
+                    j.EndArray();
+                    j.Property("postcode", a.Postcode);
+                    j.Property("postcodeConfidence", a.PostcodeConfidence);
+                    if (a.HouseNumber != null) j.Property("houseNumber", a.HouseNumber);
+                    if (a.Street != null) j.Property("street", a.Street);
+                    if (a.Town != null) j.Property("town", a.Town);
+                    j.Property("confidence", a.Confidence);
+                    WriteBox(j, a.Box);
+                    j.EndObject();
+                }
                 if (p.Warnings.Count > 0)
                 {
                     j.Name("warnings");

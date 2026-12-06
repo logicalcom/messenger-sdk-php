@@ -38,6 +38,7 @@ namespace OcrScanner.Cli
             bool noWords = false;
             string outPath = null;
             var inputs = new List<string>();
+            bool addressOnly = false;
 
             for (int i = 0; i < args.Length; i++)
             {
@@ -46,6 +47,10 @@ namespace OcrScanner.Cli
                 {
                     case "--model": options.ModelPath = Next(args, ref i, a); break;
                     case "--json": json = true; break;
+                    case "--address": addressOnly = true; break;
+                    case "--line-model": options.LineModelPath = Next(args, ref i, a); break;
+                    case "--postcodes": options.PostcodesPath = Next(args, ref i, a); break;
+                    case "--no-address": options.PostcodesPath = ""; break;
                     case "--out": outPath = Next(args, ref i, a); break;
                     case "--no-deskew": options.Preprocess.Deskew = false; break;
                     case "--keep-lines": options.Preprocess.RemoveLines = false; break;
@@ -123,7 +128,9 @@ namespace OcrScanner.Cli
             foreach (string file in files)
             {
                 Console.Error.WriteLine("Scanning " + file + " ...");
+                var timer = System.Diagnostics.Stopwatch.StartNew();
                 OcrDocument doc = scanner.Scan(file);
+                Console.Error.WriteLine("  {0} ms", timer.ElapsedMilliseconds);
                 if (doc.Error != null)
                 {
                     Console.Error.WriteLine("  failed: " + doc.Error);
@@ -134,9 +141,16 @@ namespace OcrScanner.Cli
                     string conf = page.Confidence.HasValue ? string.Format(CultureInfo.InvariantCulture, ", confidence {0:P0}", page.Confidence.Value) : "";
                     Console.Error.WriteLine("  page {0}: {1}{2}", page.PageNumber, "OCR", conf);
                     foreach (var w in page.Warnings) Console.Error.WriteLine("    warning: " + w);
+                    if (page.Address != null)
+                        Console.Error.WriteLine(string.Format(CultureInfo.InvariantCulture, "    address: postcode {0} ({1:P0}), street {2}, town {3}",
+                            page.Address.Postcode, page.Address.PostcodeConfidence, page.Address.Street ?? "-", page.Address.Town ?? "-"));
+                    else if (scanner.FindsAddresses)
+                        Console.Error.WriteLine("    address: no UK postcode found");
                 }
 
-                string output = json ? doc.ToJson() : doc.Text;
+                string output = json ? doc.ToJson()
+                    : addressOnly ? string.Join("\n\n", doc.Pages.Where(p => p.Address != null).Select(p => p.Address.Text))
+                    : doc.Text;
                 if (outPath == null)
                 {
                     if (files.Count > 1 && !json) Console.WriteLine("===== " + file + " =====");
@@ -184,7 +198,12 @@ namespace OcrScanner.Cli
             Console.WriteLine();
             Console.WriteLine("  --json              JSON output with lines, words, confidences and boxes");
             Console.WriteLine("  --out PATH          write to a file (or a folder when scanning several files)");
+            Console.WriteLine("  --address           print only the UK address found (envelopes)");
             Console.WriteLine("  --model PATH        model file (default: ocr-model.bin beside the exe)");
+            Console.WriteLine("  --line-model PATH   line model for whole lines and joined-up writing");
+            Console.WriteLine("                      (default: line-model.bin beside the model; used when present)");
+            Console.WriteLine("  --postcodes PATH    UK postcode database (default: uk-postcodes.bin beside the model)");
+            Console.WriteLine("  --no-address        don't look for a UK address");
             Console.WriteLine("  --binarize MODE     auto | otsu | sauvola   (sauvola suits phone photos)");
             Console.WriteLine("  --no-deskew         don't straighten tilted pages");
             Console.WriteLine("  --keep-lines        don't remove ruled lines and form borders");

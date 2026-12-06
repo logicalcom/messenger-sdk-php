@@ -1,7 +1,9 @@
 using System;
 using System.Collections.Generic;
 using System.IO;
+using OcrScanner.Address;
 using OcrScanner.Imaging;
+using OcrScanner.NeuralNet;
 using OcrScanner.Recognition;
 
 namespace OcrScanner
@@ -18,6 +20,21 @@ namespace OcrScanner
         /// The default english-words.txt beside the model is used when this is null.
         /// </summary>
         public List<string> WordListPaths;
+
+        /// <summary>
+        /// Line model (line-model.bin) that reads whole lines, joined-up handwriting included. Used
+        /// instead of the character model when it exists. Null = line-model.bin beside ModelPath.
+        /// </summary>
+        public string LineModelPath;
+
+        /// <summary>UK postcode database for finding addresses. Null = uk-postcodes.bin beside the model; "" = off.</summary>
+        public string PostcodesPath;
+
+        /// <summary>
+        /// JPEGs are decoded at reduced size (1/2, 1/4 or 1/8, which is much faster) while the long
+        /// side stays at least this many pixels. 0 = always full size.
+        /// </summary>
+        public int MinLongSide = 1600;
     }
 
     /// <summary>
@@ -33,10 +50,26 @@ namespace OcrScanner
     {
         private readonly ScanOptions _options;
         private readonly PageOcr _ocr;
+        private readonly LinePageOcr _lineOcr;
+
+        /// <summary>True when whole lines are read with the line model.</summary>
+        public bool UsesLineModel { get { return _lineOcr != null; } }
+        public bool FindsAddresses { get; private set; }
 
         public Scanner(ScanOptions options)
         {
             _options = options ?? new ScanOptions();
+            string folder = Path.GetDirectoryName(Path.GetFullPath(_options.ModelPath)) ?? ".";
+            string linePath = _options.LineModelPath ?? Path.Combine(folder, "line-model.bin");
+            if (LineNet.IsLineModel(_options.ModelPath)) linePath = _options.ModelPath;
+            if (File.Exists(linePath))
+            {
+                string pcPath = _options.PostcodesPath ?? Path.Combine(folder, "uk-postcodes.bin");
+                UkPostcodes postcodes = pcPath.Length > 0 && File.Exists(pcPath) ? UkPostcodes.Load(pcPath) : null;
+                FindsAddresses = postcodes != null;
+                _lineOcr = new LinePageOcr(LineNet.Load(linePath), _options.Preprocess, postcodes);
+                return;
+            }
             if (!File.Exists(_options.ModelPath))
             {
                 throw new FileNotFoundException("Model file not found: " + _options.ModelPath +
@@ -45,8 +78,7 @@ namespace OcrScanner
             var paths = _options.WordListPaths;
             if (paths == null)
             {
-                string folder = Path.GetDirectoryName(Path.GetFullPath(_options.ModelPath));
-                string defaultList = Path.Combine(folder ?? ".", "english-words.txt");
+                string defaultList = Path.Combine(folder, "english-words.txt");
                 paths = File.Exists(defaultList) ? new List<string> { defaultList } : new List<string>();
             }
             WordList words = paths.Count > 0 ? WordList.Load(paths.ToArray()) : null;
@@ -81,13 +113,29 @@ namespace OcrScanner
         /// <summary>OCR an image already in memory.</summary>
         public OcrPage ScanImage(GrayImage image, int pageNumber = 1)
         {
-            return _ocr.Recognize(image, pageNumber);
+            return _lineOcr != null ? _lineOcr.Recognize(image, pageNumber) : _ocr.Recognize(image, pageNumber);
+        }
+
+        /// <summary>OCR a JPEG held in memory (e.g. straight from a camera or an upload).</summary>
+        public OcrDocument Scan(byte[] jpeg, string name = null)
+        {
+            var doc = new OcrDocument { FilePath = name };
+            try
+            {
+                var pages = ImageLoader.Load(jpeg, _options.MinLongSide);
+                for (int i = 0; i < pages.Count; i++) doc.Pages.Add(ScanImage(pages[i], i + 1));
+            }
+            catch (Exception ex)
+            {
+                doc.Error = ex.Message;
+            }
+            return doc;
         }
 
         private void ScanImage(string path, OcrDocument doc)
         {
-            var pages = ImageLoader.Load(path);
-            for (int i = 0; i < pages.Count; i++) doc.Pages.Add(_ocr.Recognize(pages[i], i + 1));
+            var pages = ImageLoader.Load(File.ReadAllBytes(path), _options.MinLongSide);
+            for (int i = 0; i < pages.Count; i++) doc.Pages.Add(ScanImage(pages[i], i + 1));
         }
     }
 }
