@@ -19,6 +19,9 @@
     <None Include="..\..\models\ocr-model.bin" Link="ocr-model.bin" CopyToOutputDirectory="PreserveNewest" />
     <None Include="..\..\models\english-words.txt" Link="english-words.txt" CopyToOutputDirectory="PreserveNewest" />
     <None Include="..\..\models\english-words-LICENSE.txt" Link="english-words-LICENSE.txt" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="..\..\models\line-model.bin" Link="line-model.bin" CopyToOutputDirectory="PreserveNewest" Condition="Exists('..\..\models\line-model.bin')" />
+    <None Include="..\..\models\uk-postcodes.bin" Link="uk-postcodes.bin" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="..\..\models\uk-postcodes-LICENSE.txt" Link="uk-postcodes-LICENSE.txt" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
 
 </Project>

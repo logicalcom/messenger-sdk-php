@@ -1,0 +1,17 @@
+uk-postcodes.bin - UK postcodes with nearby streets and towns
+(built by training/tools/build_postcodes.py)
+
+Sources:
+  ONS Postcode Directory (ONSPD), Office for National Statistics
+  OS Open Names, Ordnance Survey
+
+Licensed under the Open Government Licence v3.0:
+https://www.nationalarchives.gov.uk/doc/open-government-licence/version/3/
+
+Attribution (must be kept with the data and shown wherever it is used):
+  Contains OS data (c) Crown copyright and database right 2026
+  Contains Royal Mail data (c) Royal Mail copyright and database right 2026
+  Source: Office for National Statistics licensed under the Open Government Licence v.3.0
+
+Northern Ireland (BT) postcodes: the ONS notes that commercial use of Northern Ireland
+postcode data needs a separate licence from Land & Property Services (LPS).
