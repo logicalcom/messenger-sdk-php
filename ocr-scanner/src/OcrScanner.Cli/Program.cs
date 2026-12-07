@@ -47,10 +47,11 @@ namespace OcrScanner.Cli
                 {
                     case "--model": options.ModelPath = Next(args, ref i, a); break;
                     case "--json": json = true; break;
-                    case "--address": addressOnly = true; break;
+                    case "--address": addressOnly = true; options.FindAddress = true; break;
+                    case "--find-address": options.FindAddress = true; break;
                     case "--line-model": options.LineModelPath = Next(args, ref i, a); break;
                     case "--postcodes": options.PostcodesPath = Next(args, ref i, a); break;
-                    case "--no-address": options.PostcodesPath = ""; break;
+                    case "--no-address": options.FindAddress = false; break;
                     case "--out": outPath = Next(args, ref i, a); break;
                     case "--no-deskew": options.Preprocess.Deskew = false; break;
                     case "--keep-lines": options.Preprocess.RemoveLines = false; break;
@@ -198,12 +199,12 @@ namespace OcrScanner.Cli
             Console.WriteLine();
             Console.WriteLine("  --json              JSON output with lines, words, confidences and boxes");
             Console.WriteLine("  --out PATH          write to a file (or a folder when scanning several files)");
-            Console.WriteLine("  --address           print only the UK address found (envelopes)");
+            Console.WriteLine("  --address           look for a UK address and print only that");
+            Console.WriteLine("  --find-address      look for a UK address as well as reading all text");
             Console.WriteLine("  --model PATH        model file (default: ocr-model.bin beside the exe)");
             Console.WriteLine("  --line-model PATH   line model for whole lines and joined-up writing");
             Console.WriteLine("                      (default: line-model.bin beside the model; used when present)");
             Console.WriteLine("  --postcodes PATH    UK postcode database (default: uk-postcodes.bin beside the model)");
-            Console.WriteLine("  --no-address        don't look for a UK address");
             Console.WriteLine("  --binarize MODE     auto | otsu | sauvola   (sauvola suits phone photos)");
             Console.WriteLine("  --no-deskew         don't straighten tilted pages");
             Console.WriteLine("  --keep-lines        don't remove ruled lines and form borders");

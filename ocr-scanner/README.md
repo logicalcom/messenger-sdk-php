@@ -5,10 +5,12 @@ it uses only what ships with .NET Framework 4.8.1 (`System.Drawing` to decode JP
 Everything else — image clean-up, layout analysis, the neural networks that read the text and the
 UK address finder — is in this repository.
 
-It is built for reading **UK addresses on envelopes**, printed or handwritten, joined-up writing
-included, in well under half a second per image.
+It is built for reading **all the text on envelopes and labels**, printed or handwritten, joined-up
+writing included. An optional UK address finder checks postcodes, streets and towns against the
+postcode database.
 
 ```
+OcrScanner.exe envelope.jpg
 OcrScanner.exe --address envelope.jpg
 OcrScanner.exe --json --out results\ C:\scans\
 ```
@@ -41,11 +43,11 @@ OcrScanner.exe [options] <file or folder> [more files or folders...]
 
   --json              JSON output: lines, words, confidences, pixel boxes and the address found
   --out PATH          write to a file (or a folder, one file per input, when scanning several)
-  --address           print only the UK address found (envelopes)
+  --address           look for a UK address and print only that
+  --find-address      look for a UK address as well as printing all text
   --model PATH        character model (default: ocr-model.bin next to the exe)
   --line-model PATH   line model (default: line-model.bin beside the character model)
-  --postcodes PATH    UK postcode database (default: uk-postcodes.bin beside the model)
-  --no-address        don't look for a UK address
+  --postcodes PATH    UK postcode database for --address (default: uk-postcodes.bin beside the model)
   --binarize MODE     auto | otsu | sauvola   (sauvola suits phone photos with shadows)
   --no-deskew         don't straighten tilted images
   --keep-lines        don't remove ruled lines / form borders
@@ -81,13 +83,14 @@ using OcrScanner;
 // Create once and reuse: loading the models and postcode database takes a moment.
 var scanner = new Scanner(new ScanOptions
 {
-    ModelPath = @"C:\OcrScanner\ocr-model.bin",  // line-model.bin and uk-postcodes.bin beside it are picked up
+    ModelPath = @"C:\OcrScanner\ocr-model.bin",  // line-model.bin beside it is picked up
+    FindAddress = true,                           // optional: also look for a UK address (uk-postcodes.bin)
 });
 
 OcrDocument doc = scanner.Scan(@"C:\scans\envelope.jpg");   // or scanner.Scan(jpegBytes, "envelope")
 if (doc.Error != null) Console.WriteLine("Failed: " + doc.Error);
 
-PostalAddress a = doc.Pages[0].Address;                   // null if no UK postcode was found
+PostalAddress a = doc.Pages[0].Address;                   // null if not looked for or no UK postcode found
 if (a != null)
 {
     Console.WriteLine(a.Text);                            // the address lines, joined

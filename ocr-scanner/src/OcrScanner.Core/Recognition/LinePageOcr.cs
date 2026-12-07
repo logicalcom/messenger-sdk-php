@@ -111,6 +111,15 @@ namespace OcrScanner.Recognition
             }, ws => { });
 
             readings = results.Where(r => r != null && r.Line.Words.Count > 0).ToList();
+            if (Environment.GetEnvironmentVariable("OCR_DUMP_PIECES") == "1")
+                for (int k = 0; k < pieces.Count; k++)
+                {
+                    var c = pieces[k].Key; var r = results[k];
+                    int l = c.Min(x => x.Left), t = c.Min(x => x.Top), rr = c.Max(x => x.Right), bb = c.Max(x => x.Bottom);
+                    long ink = c.Sum(x => (long)x.Area);
+                    Console.Error.WriteLine(string.Format("piece {0},{1} {2}x{3} h{4:0} comps {5} ink {6:0.00} | {7} | {8:0.00}", l, t, rr - l + 1, bb - t + 1, pieces[k].Value, c.Count,
+                        ink / (double)((rr - l + 1) * (bb - t + 1)), r == null ? "(null)" : r.Line.Text, r == null || r.Line.Words.Count == 0 ? 0 : r.Line.Confidence));
+                }
             page.Lines = readings.Select(r => r.Line).ToList();
             long tRead = sw.ElapsedMilliseconds;
             if (_address != null) page.Address = _address.Find(readings, page.ImageWidth, page.ImageHeight);

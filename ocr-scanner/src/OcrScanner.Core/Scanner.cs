@@ -27,7 +27,10 @@ namespace OcrScanner
         /// </summary>
         public string LineModelPath;
 
-        /// <summary>UK postcode database for finding addresses. Null = uk-postcodes.bin beside the model; "" = off.</summary>
+        /// <summary>Also look for a UK postal address (postcode, street, town). Off by default: all text is read either way.</summary>
+        public bool FindAddress;
+
+        /// <summary>UK postcode database used when <see cref="FindAddress"/> is on. Null = uk-postcodes.bin beside the model.</summary>
         public string PostcodesPath;
 
         /// <summary>
@@ -65,7 +68,7 @@ namespace OcrScanner
             if (File.Exists(linePath))
             {
                 string pcPath = _options.PostcodesPath ?? Path.Combine(folder, "uk-postcodes.bin");
-                UkPostcodes postcodes = pcPath.Length > 0 && File.Exists(pcPath) ? UkPostcodes.Load(pcPath) : null;
+                UkPostcodes postcodes = _options.FindAddress && pcPath.Length > 0 && File.Exists(pcPath) ? UkPostcodes.Load(pcPath) : null;
                 FindsAddresses = postcodes != null;
                 _lineOcr = new LinePageOcr(LineNet.Load(linePath), _options.Preprocess, postcodes);
                 return;
